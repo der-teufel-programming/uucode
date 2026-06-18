@@ -11,10 +11,14 @@ fn TableData(comptime Table: anytype) type {
     return @typeInfo(DataSlice).pointer.child;
 }
 
-fn tableInfoFor(comptime field: []const u8) std.builtin.Type.StructField {
-    inline for (@typeInfo(@TypeOf(tables)).@"struct".fields) |tableInfo| {
-        if (@hasField(TableData(tableInfo.type), field)) {
-            return tableInfo;
+fn tableInfoFor(comptime field: []const u8) struct { name: [:0]const u8, type: type } {
+    const info = @typeInfo(@TypeOf(tables)).@"struct";
+    inline for (info.field_names, info.field_types) |name, TableInfo| {
+        if (@hasField(TableData(TableInfo), field)) {
+            return .{
+                .name = name,
+                .type = TableInfo,
+            };
         }
     }
 
@@ -22,8 +26,8 @@ fn tableInfoFor(comptime field: []const u8) std.builtin.Type.StructField {
 }
 
 pub fn hasField(comptime field: []const u8) bool {
-    inline for (@typeInfo(@TypeOf(tables)).@"struct".fields) |tableInfo| {
-        if (@hasField(TableData(tableInfo.type), field)) {
+    inline for (@typeInfo(@TypeOf(tables)).@"struct".field_types) |TableType| {
+        if (@hasField(TableData(TableType), field)) {
             return true;
         }
     }
@@ -49,9 +53,10 @@ fn tableFor(comptime field: []const u8) TableFor(field) {
 }
 
 fn GetTable(comptime table_name: []const u8) type {
-    inline for (@typeInfo(@TypeOf(tables)).@"struct".fields) |tableInfo| {
-        if (std.mem.eql(u8, tableInfo.name, table_name)) {
-            return tableInfo.type;
+    const info = @typeInfo(@TypeOf(tables)).@"struct";
+    inline for (info.field_names, info.field_types) |name, Table| {
+        if (std.mem.eql(u8, name, table_name)) {
+            return Table;
         }
     }
 
@@ -83,8 +88,8 @@ pub fn TypeOfAll(comptime table_name: []const u8) type {
 
 pub const FieldEnum = blk: {
     var fields_len: usize = 0;
-    for (@typeInfo(@TypeOf(tables)).@"struct".fields) |tableInfo| {
-        fields_len += @typeInfo(TableData(tableInfo.type)).@"struct".fields.len;
+    for (@typeInfo(@TypeOf(tables)).@"struct".field_types) |TableType| {
+        fields_len += @typeInfo(TableData(TableType)).@"struct".field_names.len;
     }
 
     const TagInt = std.math.IntFittingRange(0, fields_len - 1);
@@ -92,9 +97,9 @@ pub const FieldEnum = blk: {
     var field_values: [fields_len]TagInt = undefined;
     var i: usize = 0;
 
-    for (@typeInfo(@TypeOf(tables)).@"struct".fields) |tableInfo| {
-        for (@typeInfo(TableData(tableInfo.type)).@"struct".fields) |f| {
-            field_names[i] = f.name;
+    for (@typeInfo(@TypeOf(tables)).@"struct".field_types) |TableType| {
+        for (@typeInfo(TableData(TableType)).@"struct".field_names) |f_name| {
+            field_names[i] = f_name;
             field_values[i] = i;
             i += 1;
         }
